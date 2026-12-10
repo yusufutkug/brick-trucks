@@ -1,0 +1,113 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: #0d1120;
+  font-family: system-ui, -apple-system, sans-serif;
+  color: #fff;
+  overflow: hidden;
+}
+
+body {
+  display: grid;
+  place-items: center;
+}
+
+/* The game is a fixed 9:16 stage; cqw units keep the HTML UI in scale with
+   the canvas (1cqw = 5.4 canvas pixels). */
+#app {
+  position: relative;
+  height: min(100vh, 100vw * 16 / 9); /* for browsers without dvh */
+  height: min(100dvh, 100vw * 16 / 9);
+  aspect-ratio: 9 / 16;
+  container-type: size;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+header {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 9.6cqw;
+  padding: 0 3cqw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.level-nav {
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+}
+
+#level {
+  font-size: 4cqw;
+  font-weight: 800;
+}
+
+button {
+  border: 0;
+  border-radius: 2cqw;
+  padding: 1.4cqw 3cqw;
+  font: inherit;
+  font-size: 3cqw;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+}
+
+button:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* The result card sits over the lot so the board and slots stay readable. */
+#overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: end center;
+  padding-bottom: 20cqw;
+  background: rgba(13, 17, 32, 0.5);
+}
+
+#overlay[hidden] {
+  display: none;
+}
+
+.card {
+  width: 74cqw;
+  padding: 7cqw 6cqw;
+  border-radius: 5cqw;
+  background: #232a42;
+  text-align: center;
+}
+
+.card h1 {
+  margin: 0 0 2cqw;
+  font-size: 7cqw;
+}
+
+.card p {
+  margin: 0 0 5cqw;
+  font-size: 3.6cqw;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.card button {
+  padding: 2.6cqw 7cqw;
+  font-size: 4cqw;
+  background: #3e7bfa;
+}
