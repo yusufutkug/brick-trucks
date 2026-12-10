@@ -118,3 +118,4 @@ if (late.length) {
 }
 console.log('\nLevel 1 lot (arrow = truck front, digit = colour):');
 console.log(drawLot(generateLevel(1)));
+if (failures) process.exitCode = 1;

@@ -27,7 +27,8 @@ export function mulberry32(seed) {
 // Removing a brick from a column therefore drops everything above it.
 
 /**
- * Cells of `color` connected to the bottom row, nearest to the bottom first.
+ * The first bottom-touching component of this colour, scanning left to right.
+ * A BFS prefix stays connected even when the truck only has room for part of it.
  */
 export function collectable(cols, color) {
   const seen = new Set();
@@ -38,7 +39,9 @@ export function collectable(cols, color) {
     seen.add(key);
     queue.push({ c, r });
   };
-  for (let c = 0; c < cols.length; c++) visit(c, 0);
+  const first = cols.findIndex((col) => col[0]?.color === color);
+  if (first === -1) return [];
+  visit(first, 0);
   for (let i = 0; i < queue.length; i++) {
     const { c, r } = queue[i];
     visit(c + 1, r);
@@ -65,8 +68,12 @@ export function removeCells(cols, cells) {
 export function nextCollection(cols, docked) {
   for (const truck of docked) {
     if (truck.load >= truck.cap) continue;
-    const cells = collectable(cols, truck.color);
-    if (cells.length) return { truck, cells: cells.slice(0, truck.cap - truck.load) };
+    const component = collectable(cols, truck.color);
+    if (component.length) {
+      const room = truck.cap - truck.load;
+      const cells = component.length > room ? component.slice(0, room) : component;
+      return { truck, cells, component };
+    }
   }
   return null;
 }

@@ -1,5 +1,5 @@
 import { BOARD, LOT, SLOT_COUNT, DIRS } from './logic.js';
-import { L } from './game.js';
+import { L, PICKUP_MARK, PICKUP_FLIGHT, LANDING_TIME } from './game.js';
 
 const PALETTE = [
   { base: '#e5484d', light: '#ff8b8f', dark: '#a8272d' },
@@ -161,16 +161,98 @@ function drawTruck(ctx, truck) {
   ctx.fillText(label, tx, ty + 1);
 }
 
-function drawFlyer(ctx, flyer) {
-  if (flyer.delay > 0) {
-    drawBrick(ctx, flyer.x, flyer.y, L.cell, flyer.color);
-    return;
+// Cache the silhouette for the lifetime of a pickup. Only outside edges glow;
+// internal borders stay brick-sized so both the shape and the quantity read.
+const shapes = new WeakMap();
+function pickupShape(cells) {
+  if (shapes.has(cells)) return shapes.get(cells);
+  const occupied = new Set(cells.map(({ c, r }) => `${c},${r}`));
+  const outline = new Path2D();
+  const tiles = [];
+  let cx = 0, cy = 0;
+  const s = L.cell;
+  const edge = (x, y, x2, y2) => { outline.moveTo(x, y); outline.lineTo(x2, y2); };
+  for (const { c, r } of cells) {
+    const x = L.boardX + c * s;
+    const y = L.boardBottom - (r + 1) * s;
+    tiles.push({ x, y });
+    cx += x + s / 2;
+    cy += y + s / 2;
+    if (!occupied.has(`${c - 1},${r}`)) edge(x, y, x, y + s);
+    if (!occupied.has(`${c + 1},${r}`)) edge(x + s, y, x + s, y + s);
+    if (!occupied.has(`${c},${r + 1}`)) edge(x, y, x + s, y);
+    if (!occupied.has(`${c},${r - 1}`)) edge(x, y + s, x + s, y + s);
   }
-  const t = flyer.t * flyer.t; // accelerate towards the truck
-  const size = L.cell * (1 - 0.6 * t);
-  const cx = flyer.x + L.cell / 2 + (flyer.truck.px - flyer.x - L.cell / 2) * t;
-  const cy = flyer.y + L.cell / 2 + (flyer.truck.py - flyer.y - L.cell / 2) * t;
-  drawBrick(ctx, cx - size / 2, cy - size / 2, size, flyer.color);
+  const shape = { tiles, outline, cx: cx / cells.length, cy: cy / cells.length };
+  shapes.set(cells, shape);
+  return shape;
+}
+
+function drawPickup(ctx, { cells, component, truck, elapsed }) {
+  const { tiles, outline, cx, cy } = pickupShape(cells);
+  const color = PALETTE[truck.color];
+  const hold = Math.min(1, elapsed / PICKUP_MARK);
+  const t = Math.max(0, Math.min(1, (elapsed - PICKUP_MARK) / PICKUP_FLIGHT));
+  const ease = t * t * (3 - 2 * t);
+  const pulse = Math.sin(Math.PI * hold);
+  const scale = 1 + 0.025 * pulse - 0.92 * ease;
+  const x = cx + (truck.px - cx) * ease;
+  const y = cy + (truck.py + 10 - cy) * ease - Math.sin(Math.PI * t) * 34;
+
+  ctx.save();
+  // Briefly isolate this island and mark the destination before it moves.
+  ctx.fillStyle = `rgba(9,14,30,${0.17 * (1 - ease)})`;
+  ctx.fillRect(L.boardX, L.boardTop, BOARD.cols * L.cell, BOARD.rows * L.cell);
+  if (component !== cells && t < 0.4) {
+    // A soft edge shows the whole island; only the bright, capacity-sized
+    // piece lifts off. Bricks that didn't fit remain fixed on the board.
+    ctx.save();
+    ctx.globalAlpha = 0.6 * (1 - t / 0.4);
+    ctx.strokeStyle = color.light;
+    ctx.lineWidth = 2;
+    ctx.stroke(pickupShape(component).outline);
+    ctx.restore();
+  }
+  rounded(ctx, truck.px - L.slotW / 2, L.slotY - L.slotH / 2, L.slotW, L.slotH, 12);
+  ctx.strokeStyle = color.light;
+  ctx.lineWidth = 2 + 2 * pulse;
+  ctx.stroke();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.translate(-cx, -cy);
+  for (const tile of tiles) drawBrick(ctx, tile.x, tile.y, L.cell, truck.color);
+  ctx.strokeStyle = color.base;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 6;
+  ctx.stroke(outline);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2 + 1.5 * pulse;
+  ctx.stroke(outline);
+  ctx.restore();
+}
+
+function drawLanding(ctx, hit) {
+  const p = hit.elapsed / LANDING_TIME;
+  const color = PALETTE[hit.color];
+  const label = hit.chain > 1 ? `+${hit.count} · ZİNCİR ×${hit.chain}` : `+${hit.count}`;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, 3 * (1 - p));
+  ctx.beginPath();
+  ctx.arc(hit.x, hit.y, 9 + 25 * p, 0, Math.PI * 2);
+  ctx.lineWidth = 3 * (1 - p) + 1;
+  ctx.strokeStyle = color.light;
+  ctx.stroke();
+  ctx.font = '800 18px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(label).width + 16;
+  const y = hit.y - 34 - 16 * p;
+  rounded(ctx, hit.x - w / 2, y - 12, w, 24, 10);
+  ctx.fillStyle = '#141a2e';
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.fillText(label, hit.x, y);
+  ctx.restore();
 }
 
 export function render(ctx, game) {
@@ -189,5 +271,6 @@ export function render(ctx, game) {
   const visible = game.trucks.filter((t) => t.state !== 'gone');
   visible.sort((a, b) => order[a.state] - order[b.state]);
   for (const truck of visible) drawTruck(ctx, truck);
-  for (const flyer of game.flyers) drawFlyer(ctx, flyer);
+  if (game.pickup) drawPickup(ctx, game.pickup);
+  if (game.landing) drawLanding(ctx, game.landing);
 }

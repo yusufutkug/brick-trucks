@@ -4,6 +4,7 @@ import { render } from './render.js';
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const levelLabel = document.getElementById('level');
+const tacticLabel = document.getElementById('tactic');
 const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
 const overlayText = document.getElementById('overlay-text');
@@ -19,7 +20,8 @@ let endedFor = 0;
 // some browsers refuse storage access, and it must still run there.
 function loadLevel() {
   try {
-    return Number(localStorage.getItem(SAVE_KEY)) || 1;
+    const saved = Number(localStorage.getItem(SAVE_KEY));
+    return Number.isSafeInteger(saved) && saved >= 1 ? saved : 1;
   } catch {
     return 1;
   }
@@ -27,7 +29,7 @@ function loadLevel() {
 
 function saveLevel(levelNumber) {
   try {
-    saveLevel(levelNumber);
+    localStorage.setItem(SAVE_KEY, String(levelNumber));
   } catch {
     // Not saved; the player just starts from level 1 next time.
   }
@@ -38,7 +40,8 @@ function start(levelNumber) {
   window.game = game; // handy for poking at the state from the console
   endedFor = 0;
   saveLevel(levelNumber);
-  levelLabel.textContent = `Level ${levelNumber}`;
+  levelLabel.textContent = `Bölüm ${levelNumber}${game.title ? ` · ${game.title}` : ''}`;
+  tacticLabel.textContent = game.hint ?? 'Önü açık bir kamyon seç; alttaki renk kümelerini takip et.';
   overlay.hidden = true;
 }
 

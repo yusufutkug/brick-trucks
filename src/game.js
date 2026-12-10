@@ -16,12 +16,12 @@ import { generateLevel } from './level.js';
 // Everything is laid out in a fixed 540x960 portrait space; main.js scales it.
 const VIEW_W = 540;
 const VIEW_H = 960;
-const CELL = 36;
+const CELL = 34;
 const LOT_CELL = 40;
 const SLOT_W = 54;
 const SLOT_H = 84;
 const SLOT_GAP = 10;
-const BOARD_TOP = 56;
+const BOARD_TOP = 82;
 const BOARD_BOTTOM = BOARD_TOP + BOARD.rows * CELL;
 const SLOT_Y = BOARD_BOTTOM + 16 + SLOT_H / 2;
 const ROAD_Y = SLOT_Y + SLOT_H / 2 + 24;
@@ -54,8 +54,10 @@ export const L = {
 
 const TRUCK_SPEED = 1100; // px/s
 const TURN_RATE = 18;
-const FLY_STAGGER = 0.045; // s between bricks leaving the board
-const FLY_TIME = 0.3;
+// One clock for the whole connected shape, independent of how many bricks fly.
+export const PICKUP_MARK = 0.22;
+export const PICKUP_FLIGHT = 0.38;
+export const LANDING_TIME = 0.45;
 const GRAVITY = 70; // rows/s^2
 const BUMP_TIME = 0.22;
 const SHAKE_TIME = 0.35;
@@ -95,12 +97,16 @@ export function createGame(levelNumber) {
   });
   return {
     levelNumber,
+    title: level.title,
+    hint: level.hint,
     cols,
     trucks,
     slots: Array(SLOT_COUNT).fill(null),
-    flyers: [],
+    pickup: null,
+    landing: null,
+    chainCandidates: new Set(),
+    chainLength: 0,
     phase: 'idle', // idle -> collecting -> falling -> idle
-    phaseT: 0,
     arrivals: 0,
     slotShake: 0,
     status: 'playing', // playing | won | lost
@@ -187,27 +193,23 @@ function updateTrucks(game, dt) {
   }
 }
 
-function updateFlyers(game, dt) {
-  for (const flyer of game.flyers) {
-    if (flyer.delay > 0) {
-      flyer.delay -= dt;
-      continue;
-    }
-    flyer.t += dt / FLY_TIME;
-    if (flyer.t < 1) continue;
-    const truck = flyer.truck;
-    truck.shown++;
-    if (truck.shown === truck.cap) {
-      // Full: back out onto the road and drive off, freeing the slot.
-      game.slots[truck.slot] = null;
-      truck.state = 'leaving';
-      truck.path = [
-        { x: truck.px, y: L.roadY, reverse: true },
-        { x: L.w + 80, y: L.roadY },
-      ];
-    }
+function landGroup(game) {
+  const { cells, truck } = game.pickup;
+  truck.shown += cells.length;
+  game.landing = {
+    x: truck.px, y: truck.py + 10, color: truck.color, count: cells.length,
+    chain: game.chainLength, elapsed: 0,
+  };
+  if (truck.shown === truck.cap) {
+    game.slots[truck.slot] = null;
+    truck.state = 'leaving';
+    truck.path = [
+      { x: truck.px, y: L.roadY, reverse: true },
+      { x: L.w + 80, y: L.roadY },
+    ];
   }
-  game.flyers = game.flyers.filter((flyer) => flyer.t < 1);
+  game.pickup = null;
+  game.phase = 'falling';
 }
 
 function startNextCollection(game) {
@@ -217,7 +219,8 @@ function startNextCollection(game) {
   const step = nextCollection(game.cols, docked);
 
   if (!step) {
-    if (game.flyers.length) return; // wait for bricks in the air to land
+    game.chainCandidates.clear();
+    game.chainLength = 0;
     if (game.cols.every((col) => col.length === 0)) {
       game.status = 'won';
     } else if (game.slots.every((t) => t && t.state === 'docked')) {
@@ -228,29 +231,25 @@ function startNextCollection(game) {
     return;
   }
 
-  step.cells.forEach(({ c, r }, i) => {
-    game.flyers.push({
-      color: step.truck.color,
-      x: L.boardX + c * L.cell,
-      y: L.boardBottom - (r + 1) * L.cell,
-      delay: i * FLY_STAGGER,
-      t: 0,
-      truck: step.truck,
-    });
-  });
+  game.chainLength = game.chainCandidates.has(step.truck) ? game.chainLength + 1 : 1;
+  // Continue a chain for another group on this truck, or when this collapse
+  // feeds a truck that was already waiting with no accessible colour.
+  // An unrelated ready truck or a new arrival starts at one, even on rapid taps.
+  const exposed = new Set(game.cols.filter(col => col.length).map(col => col[0].color));
+  game.chainCandidates = new Set(docked.filter(t => t === step.truck || !exposed.has(t.color)));
+  game.pickup = { ...step, elapsed: 0 };
   removeCells(game.cols, step.cells);
   step.truck.load += step.cells.length;
   game.phase = 'collecting';
-  game.phaseT = step.cells.length * FLY_STAGGER + 0.06;
 }
 
 function updateBoard(game, dt) {
   if (game.phase === 'idle') {
     startNextCollection(game);
   } else if (game.phase === 'collecting') {
-    // Hold the bricks above in place until the collected ones have lifted off.
-    game.phaseT -= dt;
-    if (game.phaseT <= 0) game.phase = 'falling';
+    // No rescan, gravity, slot release or second pickup during this flight.
+    game.pickup.elapsed += dt;
+    if (game.pickup.elapsed >= PICKUP_MARK + PICKUP_FLIGHT) landGroup(game);
   } else {
     let falling = false;
     for (const col of game.cols) {
@@ -268,7 +267,10 @@ function updateBoard(game, dt) {
 
 export function update(game, dt) {
   updateTrucks(game, dt);
-  updateFlyers(game, dt);
+  if (game.landing) {
+    game.landing.elapsed += dt;
+    if (game.landing.elapsed >= LANDING_TIME) game.landing = null;
+  }
   game.slotShake = Math.max(0, game.slotShake - dt / SHAKE_TIME);
   if (game.status === 'playing') updateBoard(game, dt);
 }

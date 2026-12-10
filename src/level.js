@@ -1,5 +1,5 @@
-// Level generator. Every level is built from a known winning order, so it is
-// always solvable:
+// The opening campaign is hand-designed. Endless and custom boards are
+// generated from a known winning order:
 //   1. paint a board of chunky colour regions,
 //   2. play it forward to decide which trucks (colour + capacity) clear it,
 //   3. park those trucks so that the winning order can actually drive out.
@@ -13,11 +13,11 @@ import {
   removeCells,
   truckCells,
 } from './logic.js';
+import { campaignLevel } from './campaign.js';
 
 const MAX_ATTEMPTS = 500;
 
-// Difficulty comes from how many colours compete for the slots and how finely
-// the board is cut up; it ramps over the first six levels and then holds.
+// Keep the generator's seeded presets; the endless run starts at preset six.
 function levelConfig(n) {
   const step = Math.min(n, 6) - 1;
   return {
@@ -184,9 +184,16 @@ function parkTrucks(plan, rng) {
 }
 
 /**
- * Returns { board, trucks, colors }. `trucks` is listed in one winning order.
+ * Returns { board, trucks, colors }, plus { title, hint } for the campaign.
+ * `trucks` is listed in one winning order. A custom config always selects
+ * the seeded generator, even if its level number is in the campaign.
  */
-export function generateLevel(levelNumber, config = levelConfig(levelNumber)) {
+export function generateLevel(levelNumber, config) {
+  if (config === undefined) {
+    const level = campaignLevel(levelNumber);
+    if (level) return level;
+    config = levelConfig(levelNumber);
+  }
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const rng = mulberry32(levelNumber * 100003 + attempt);
     const board = makeBoard(rng, config);

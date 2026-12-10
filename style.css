@@ -39,7 +39,7 @@ canvas {
 header {
   position: absolute;
   inset: 0 0 auto 0;
-  height: 9.6cqw;
+  height: 8.15cqw;
   padding: 0 3cqw;
   display: flex;
   align-items: center;
@@ -53,8 +53,20 @@ header {
 }
 
 #level {
-  font-size: 4cqw;
+  font-size: 3.6cqw;
   font-weight: 800;
+}
+
+#tactic {
+  position: absolute;
+  top: 8.15cqw;
+  inset-inline: 1cqw;
+  margin: 0;
+  text-align: center;
+  color: #d3ddf8;
+  font-size: 2.8cqw;
+  line-height: 1.05;
+  pointer-events: none;
 }
 
 button {
